@@ -1,0 +1,478 @@
+note SPDX-License-Identifier: Apache-2.0
+note src/forge_mirror.om
+note Pure seeded OM-2 5-Continent Interplane Forge & Strand Mirror HTTP/1.1 Server (x86linux static ELF).
+note Zero libc, zero C, zero Go, zero nginx. Serves /healthz, /, /git/<repo>.git/..., and /strands/...
+note Strictly read-only (GET/HEAD), refuses '..' traversal (403), closes 0-byte preconnects silently.
+
+const FM_MAX_CHILDREN ulong 32
+
+text fm_use "usage: omega-forge-mirror <bind_ip:port> <docroot> <region>\n"
+text fm_h_200a "HTTP/1.1 200 OK\nContent-Type: "
+text fm_h_200b "\nContent-Length: "
+text fm_h_200c "\nCache-Control: public, max-age=30\nConnection: close\n\n"
+text fm_h_204 "HTTP/1.1 204 No Content\nConnection: close\n\n"
+text fm_h_400 "HTTP/1.1 400 Bad Request\nContent-Length: 11\nConnection: close\n\nBad Request"
+text fm_h_403 "HTTP/1.1 403 Forbidden\nContent-Length: 9\nConnection: close\n\nForbidden"
+text fm_h_404 "HTTP/1.1 404 Not Found\nContent-Length: 9\nConnection: close\n\nNot Found"
+text fm_h_405 "HTTP/1.1 405 Method Not Allowed\nContent-Length: 18\nConnection: close\n\nMethod Not Allowed"
+text fm_ct_html "text/html; charset=utf-8"
+text fm_ct_json "application/json"
+text fm_ct_bin "application/octet-stream"
+text fm_ct_txt "text/plain; charset=utf-8"
+text fm_p_health "/healthz"
+text fm_p_fav "/favicon.ico"
+text fm_p_idx "/index.html"
+text fm_hz1 "{\"ok\":true,\"engine\":\"pure-omega-om2\",\"role\":\"interplane-forge-mirror\",\"region\":\""
+text fm_hz2 "\"}\n"
+text fm_l1 "OMEGA-FORGE-MIRROR LISTEN ip="
+text fm_l2 " port="
+text fm_l3 " region="
+
+global fm_root uchar 256
+global fm_rlen ulong 1
+global fm_reg uchar 32
+global fm_reglen ulong 1
+global fm_active ulong 1
+global fm_req uchar 2048
+global fm_uri uchar 512
+global fm_ulen ulong 1
+global fm_path uchar 1024
+global fm_plen ulong 1
+global fm_hdr uchar 512
+global fm_hlen ulong 1
+global fm_fbuf uchar 16384
+global fm_stbuf uchar 144
+
+fn fm_hput_s s view uchar * to void
+n = len s
+p = get fm_hlen 0
+for i ulong n bound 256
+if ge p 500
+break
+end
+put fm_hdr p get s i
+p = add p 1
+end
+put fm_hlen 0 p
+end
+
+fn fm_hput_u64 v ulong to void
+dig = new uchar 24 0
+x = v
+k = ulong 24
+for i ulong 20
+k = sub k 1
+put dig k uchar add 48 rem x 10
+x = div x 10
+if eq x 0
+break
+end
+end
+cnt = sub 24 k
+p = get fm_hlen 0
+for j ulong cnt bound 24
+if ge p 500
+break
+end
+put fm_hdr p get dig add k j
+p = add p 1
+end
+put fm_hlen 0 p
+end
+
+fn fm_send_all fd int buf edit uchar * n ulong to bool
+off = ulong 0
+while lt off n bound 65536
+k = pl_sock_send fd buf off sub n off
+if le k 0
+ret false
+end
+off = add off ulong k
+end
+ret true
+end
+
+fn fm_send_text fd int s view uchar * to void
+b = new uchar 256 0
+n = len s
+if gt n 250
+n = ulong 250
+end
+for i ulong n bound 250
+put b i get s i
+end
+ign = fm_send_all fd b n
+end
+
+fn fm_uri_eq want view uchar * to bool
+ul = get fm_ulen 0
+if ne ul len want
+ret false
+end
+for i ulong ul bound 64
+if ne get fm_uri i get want i
+ret false
+end
+end
+ret true
+end
+
+fn fm_uri_ends suf view uchar * to bool
+ul = get fm_ulen 0
+sl = len suf
+if lt ul sl
+ret false
+end
+base = sub ul sl
+for i ulong sl bound 16
+if ne get fm_uri add base i get suf i
+ret false
+end
+end
+ret true
+end
+
+fn fm_parse_uri rlen ulong uoff ulong to ulong
+if ne get fm_req uoff 47
+ret 400
+end
+ulen = ulong 0
+lim = sub rlen uoff
+for i ulong lim bound 512
+c = get fm_req add uoff i
+if or eq c 32 or eq c 13 eq c 10
+break
+end
+if eq c 63
+break
+end
+if or lt c 33 or gt c 126 eq c 92
+ret 403
+end
+if gt ulen 400
+ret 400
+end
+put fm_uri ulen c
+ulen = add ulen 1
+end
+if eq ulen 0
+ret 400
+end
+for j ulong sub ulen 1 bound 400
+if and eq get fm_uri j 46 eq get fm_uri add j 1 46
+ret 403
+end
+end
+put fm_ulen 0 ulen
+ret 200
+end
+
+fn fm_is_get to bool
+if ne get fm_req 0 71
+ret false
+end
+if ne get fm_req 1 69
+ret false
+end
+if ne get fm_req 2 84
+ret false
+end
+ret eq get fm_req 3 32
+end
+
+fn fm_is_head to bool
+if ne get fm_req 0 72
+ret false
+end
+if ne get fm_req 1 69
+ret false
+end
+if ne get fm_req 2 65
+ret false
+end
+if ne get fm_req 3 68
+ret false
+end
+ret eq get fm_req 4 32
+end
+
+fn fm_parse_req rlen ulong out_head edit ulong 1 to ulong
+if lt rlen 14
+ret 400
+end
+if fm_is_get
+put out_head 0 0
+ret fm_parse_uri rlen 4
+end
+if fm_is_head
+put out_head 0 1
+ret fm_parse_uri rlen 5
+end
+ret 405
+end
+
+fn fm_flush_hdr fd int to bool
+hb = new uchar 512 0
+hl = get fm_hlen 0
+for i ulong hl bound 512
+put hb i get fm_hdr i
+end
+ret fm_send_all fd hb hl
+end
+
+fn fm_send_healthz fd int is_head ulong to void
+body = new uchar 256 0
+bl = ulong 0
+n1 = len fm_hz1
+for i ulong n1 bound 128
+put body bl get fm_hz1 i
+bl = add bl 1
+end
+rl = get fm_reglen 0
+for j ulong rl bound 32
+put body bl get fm_reg j
+bl = add bl 1
+end
+n2 = len fm_hz2
+for k ulong n2 bound 16
+put body bl get fm_hz2 k
+bl = add bl 1
+end
+put fm_hlen 0 0
+fm_hput_s fm_h_200a
+fm_hput_s fm_ct_json
+fm_hput_s fm_h_200b
+fm_hput_u64 bl
+fm_hput_s fm_h_200c
+ign = fm_flush_hdr fd
+if eq is_head 0
+ign2 = fm_send_all fd body bl
+end
+end
+
+fn fm_build_fs_path to ulong
+p = ulong 0
+rl = get fm_rlen 0
+for i ulong rl bound 256
+put fm_path p get fm_root i
+p = add p 1
+end
+ul = get fm_ulen 0
+if eq ul 1
+il = len fm_p_idx
+for i ulong il bound 32
+put fm_path p get fm_p_idx i
+p = add p 1
+end
+else
+for i ulong ul bound 512
+put fm_path p get fm_uri i
+p = add p 1
+end
+end
+put fm_plen 0 p
+ret p
+end
+
+fn fm_stream_file fd int ffd int fsz ulong is_head ulong to void
+hb = new uchar 512 0
+fb = new uchar 16384 0
+put fm_hlen 0 0
+fm_hput_s fm_h_200a
+if or eq get fm_ulen 0 1 fm_uri_ends fm_p_idx
+fm_hput_s fm_ct_html
+else
+fm_hput_s fm_ct_bin
+end
+fm_hput_s fm_h_200b
+fm_hput_u64 fsz
+fm_hput_s fm_h_200c
+hl = get fm_hlen 0
+for i ulong hl bound 512
+put hb i get fm_hdr i
+end
+if not fm_send_all fd hb hl
+ret
+end
+if ne is_head 0
+ret
+end
+sent = ulong 0
+while lt sent fsz bound 131072
+rn = pl_read ffd fb 0 16384
+if le rn 0
+break
+end
+if not fm_send_all fd fb ulong rn
+break
+end
+sent = add sent ulong rn
+end
+end
+
+fn fm_serve_file fd int is_head ulong to void
+pb = new uchar 1024 0
+sb = new uchar 144 0
+plen = fm_build_fs_path
+for i ulong plen bound 1024
+put pb i get fm_path i
+end
+ffd = fopen pb 0 plen 655360 0
+if lt ffd 0
+fm_send_text fd fm_h_404
+ret
+end
+if ne fstat int ffd sb 0 144 0
+pl_close int ffd
+fm_send_text fd fm_h_404
+ret
+end
+mode = ul_get_u32 sb 16
+if ne and mode 61440 32768
+pl_close int ffd
+fm_send_text fd fm_h_403
+ret
+end
+fsz = ul_get_u64le sb 48
+fm_stream_file fd int ffd fsz is_head
+pl_close int ffd
+end
+
+fn fm_handle_conn cfd int to void
+rb = new uchar 2048 0
+is_head = new ulong 1 0
+pl_set_sock_opts cfd false
+rn = pl_sock_recv cfd rb 0 2040 5000
+if le rn 0
+pl_close cfd
+ret
+end
+for i ulong ulong rn bound 2048
+put fm_req i get rb i
+end
+code = fm_parse_req ulong rn is_head
+if eq code 400
+fm_send_text cfd fm_h_400
+pl_close cfd
+ret
+end
+if eq code 403
+fm_send_text cfd fm_h_403
+pl_close cfd
+ret
+end
+if eq code 405
+fm_send_text cfd fm_h_405
+pl_close cfd
+ret
+end
+if fm_uri_eq fm_p_fav
+fm_send_text cfd fm_h_204
+pl_close cfd
+ret
+end
+if fm_uri_eq fm_p_health
+fm_send_healthz cfd get is_head 0
+pl_close cfd
+ret
+end
+fm_serve_file cfd get is_head 0
+pl_close cfd
+end
+
+fn fm_reap to void
+for i ulong 64
+pid = pl_wait_wnohang
+if le pid 0
+break
+end
+cur = get fm_active 0
+if gt cur 0
+put fm_active 0 sub cur 1
+end
+end
+end
+
+fn fm_accept_loop lfd int to int
+while true bound 9223372036854775807
+fm_reap
+cfd = pl_tcp_accept_now lfd
+if lt cfd 0
+continue
+end
+if ge get fm_active 0 FM_MAX_CHILDREN
+pl_close int cfd
+continue
+end
+pid = pl_fork
+if eq pid 0
+pl_close lfd
+fm_handle_conn int cfd
+exit 0
+end
+if gt pid 0
+pl_close int cfd
+put fm_active 0 add get fm_active 0 1
+else
+pl_close int cfd
+end
+end
+ret 0
+end
+
+fn fm_load_root_reg to bool
+rb = new uchar 256 0
+gb = new uchar 64 0
+rn = pl_arg 2 rb
+if or le rn 0 gt rn 240
+ret false
+end
+for i ulong ulong rn bound 240
+put fm_root i get rb i
+end
+put fm_rlen 0 ulong rn
+gn = pl_arg 3 gb
+if or le gn 0 gt gn 30
+ret false
+end
+for j ulong ulong gn bound 30
+put fm_reg j get gb j
+end
+put fm_reglen 0 ulong gn
+ret true
+end
+
+fn main to long
+ab = new uchar 256 0
+bip = new ulong 1 0
+bport = new ulong 1 0
+lport = new ulong 1 0
+pl_init
+ac = pl_argc
+if lt ac 4
+ul_eputs fm_use
+ret 2
+end
+an = pl_arg 1 ab
+if le an 0
+ret 2
+end
+rc = ul_parse_addr ab ulong an bip bport false
+if ne rc OMTN_OK
+ret long rc
+end
+if not fm_load_root_reg
+ret 2
+end
+lfd = pl_tcp_listen get bip 0 get bport 0 lport
+if lt lfd 0
+ret 20
+end
+ul_puts fm_l1
+ul_put_ipv4 get bip 0
+ul_puts fm_l2
+ul_put_u64 get lport 0
+ul_puts ul_nl
+ul_flush 1
+ret long fm_accept_loop int lfd
+end
