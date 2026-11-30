@@ -1,5 +1,7 @@
 # `omega-droid-net` — Global Pure-Omega Droid Network & Sovereign Forge CDN
 
+![Omega Droid Network — 5-Continent K6 Encrypted Mesh](docs/omega-droid-net-release.png)
+
 > **What this unlocks:** Turn any spare Raspberry Pi 5 (`aarch64`) or `$4` Linux VPS (`x86_64`) into a verified node of the **5-Continent Pure-Omega Droid Network** in 30 seconds — running an encrypted `OMTN01` peer mesh (`:19431`), a read-only Interplane Git Forge & Strand mirror (`:8080`), and an Ed25519-signed uptime credit receipt generator in **`< 2 MB` of RAM total**, with **zero Docker, zero Go, zero C, zero libc, zero Tailscale, and zero trackers**.
 
 Think of conventional cloud infrastructure like requiring a semi-truck (`2–4 GB` RAM of containers and runtimes) to deliver a postcard. Every binary in `omega-droid-net` is a standalone static ELF compiled from **100% Pure Seeded Omega (OM-2)** (`166–731 KiB` on disk, `~636 KB` RSS at runtime), so a single `$4–$6/mo` box or home Pi 5 can host dozens of open-source Forges and participate in a global cryptographic mesh simultaneously.
