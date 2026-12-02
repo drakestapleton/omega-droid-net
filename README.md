@@ -8,11 +8,12 @@
 
 If GitHub, Cloudflare, or a commercial VPN provider locks you out or logs your traffic tomorrow, most self-hosted replacements still force you to run `2–4 GB` of Docker containers, Go runtimes, and databases just to idle.
 
-`omega-droid-net` ships **3 tiny, standalone static Linux ELF binaries** compiled from **100% Pure Seeded Omega (OM-2)** (`zero C`, `zero libc`, `zero Go`, `zero Docker`, `zero Python`) that turn any spare **Raspberry Pi 5 (`aarch64`)** or **`$4` Linux VPS (`x86_64`)** into a cooperative edge node in **30 seconds**:
+`omega-droid-net` ships **4 tiny, standalone static Linux ELF binaries** compiled from **100% Pure Seeded Omega (OM-2)** (`zero C`, `zero libc`, `zero Go`, `zero Docker`, `zero Python`) that turn any spare **Raspberry Pi 5 (`aarch64`)** or **`$4` Linux VPS (`x86_64`)** into a cooperative edge node in **30 seconds**:
 
 1. **Global Read-Only Git & Strand Mirror (`omega-forge-mirror`, `29 KiB` ARM64 / `165 KiB` x86_64):** Serves plain `git clone` mirrors and `OLLMSP01` AI strand packs on `:8080` with zero nginx or Apache (`GET`/`HEAD` only, refuses `..` traversal with `403`, refuses `0.0.0.0` wildcard bind).
 2. **Zero-Account Encrypted Peer Mesh (`omega-droid-node`, `118 KiB` ARM64 / `731 KiB` x86_64):** Connects regional nodes into an authenticated `OMTN01` mesh (`:19431`, mutual RFC 8032 Ed25519 + ephemeral X25519 + `AEAD_CHACHA20_POLY1305` + `memfd` anti-replay ring) in `~636 KB` RAM — zero Tailscale, zero Headscale, zero third-party control planes.
 3. **Offline Ed25519 Uptime & Integrity Ledger (`omega-credit-ledger`, `45 KiB` ARM64 / `275 KiB` x86_64):** Independently probes sites and peers from multiple continents, emits Ed25519-signed `OMDN01` receipts, and verifies them offline fail-closed (1-bit tamper refused with `exit 1`).
+4. **Planetary Wormhole Executable-Gene Relay (`omega-wormhole-relay`, `24 KiB` ARM64 / `145 KiB` x86_64):** Runs as persistent `omega-wormhole.service` (`:19140`, `20–100 KiB` live RSS) validating `OMGW01` MTU-1500 executable-gene datagrams (`<= 1,440 B`), enforcing fail-closed HMAC (`401`), epoch basis (`426`), replay (`409`), forged-`3xx` stop demotion (`emitted_stops=0`), proof-carrying `OMBS01` epoch promotion (refusing `7/7` colluding-quorum bloat `occ=2` with `rc=74`), and Byzantine peer quarantine (`bad>=3`).
 
 ---
 
@@ -24,7 +25,7 @@ cd omega-droid-net
 sudo ./scripts/join.sh <your-region-code>   # e.g. nyc, lon, tok, home-pi5
 ```
 
-`join.sh` detects `x86_64` vs `aarch64`, verifies `bin/SHA256SUMS.txt`, runs `omega-droid-node selftest`, generates a local Ed25519 identity (`/etc/omega-droid/droid.{key,pub}`), starts `omega-droid.service` (`:19431`) and `omega-forge-mirror.service` (`:8080`), and emits your first signed `OMDN01` receipt.
+`join.sh` detects `x86_64` vs `aarch64`, verifies `bin/SHA256SUMS.txt` (`8/8 OK`), runs `omega-droid-node selftest` and `OMGW_SELFTEST=1 omega-wormhole-relay`, generates a local Ed25519 identity (`/etc/omega-droid/droid.{key,pub}`), starts `omega-droid.service` (`:19431`), `omega-forge-mirror.service` (`:8080`), and `omega-wormhole.service` (`:19140`), and emits your first signed `OMDN01` receipt.
 
 ### Verify It Yourself Offline
 
@@ -42,6 +43,7 @@ cd bin && shasum -a 256 -c SHA256SUMS.txt
 - **Simultaneous global stress test:** `60/60` concurrent inter-continental sessions PASS, `632–636 KB` live RSS per node, `0` service restarts.
 - **Global Git mirror check:** `24/24` live `git ls-remote` across 6 continents (`4` flagship repos) + `6/6` `403 Forbidden` on `/../etc/passwd`.
 - **Pi 5 ARM64 offline credit ledger check:** `6/6` real 5-continent Ed25519 receipts verified (`verified=6 rejected=0`); 1-bit signature flip refused (`exit=1`).
+- **Rung 10 Planetary Wormhole Gene Federation (`2026-12-02`, [Evidence Receipt](docs/evidence/gcp_omnet_r10_wormhole_world.md), [Live Zenodo Paper #137 `10.5281/zenodo.24753486`](https://zenodo.org/records/24753486)):** `7/7` native `x86_64` `OMGW_SELFTEST=1` PASS; all `2,800` real unseen held-out genes (`38` `OMGW01` datagrams) teleported across 5 continents to `7/7` bit-identical `exec_digest=0xdb8e60de94fbb2de` & `world_gene_root=0xc2775d794eebf461` (`0` errors, `poison_exec=0`); live cross-continent `OMBS01` epoch `1->2` (`0` drops, `7/7` colluding-quorum bloat refused `rc=74`); cascading `JP+BR` 2-continent partition + Byzantine quarantine (`mask=128`) + `OMAE03` heal (`0x2170f0a31b297e9b`); 3-platform offline Ed25519 `OMDN01` verification (`7/7 rc=0`, 1-bit tamper `rc=1` on MacBook, Spark, Pi 5); persistent `omega-wormhole.service` enabled on all `6/6` exits (`omega-droid,omega-exit,omega-forge-mirror,omega-wormhole = active,active,active,active`, `20–100 KiB` RSS).
 
 ## What Is NOT Built Yet (Honest Scope)
 

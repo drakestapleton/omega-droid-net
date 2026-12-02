@@ -3,6 +3,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OMC="${OMC:-$HOME/.local/bin/omc}"
+TARGET="${1:-all}"
 mkdir -p "$ROOT/bin"
 
 CRYPTO="
@@ -31,23 +32,35 @@ build_pair() {
   done
 }
 
-echo "Building omega-droid-node (x86linux + a64linux)..."
-build_pair omega-droid-node $CRYPTO \
-  "$ROOT/src/plat_linux.om" "$ROOT/src/util.om" "$ROOT/src/proto.om" \
-  "$ROOT/src/dns_linux.om" "$ROOT/src/droid_node.om"
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "omega-droid-node" ]; then
+  echo "Building omega-droid-node (x86linux + a64linux)..."
+  build_pair omega-droid-node $CRYPTO \
+    "$ROOT/src/plat_linux.om" "$ROOT/src/util.om" "$ROOT/src/proto.om" \
+    "$ROOT/src/dns_linux.om" "$ROOT/src/droid_node.om"
+fi
 
-echo "Building omega-forge-mirror (x86linux + a64linux)..."
-build_pair omega-forge-mirror \
-  "$ROOT/src/plat_linux.om" "$ROOT/src/util.om" "$ROOT/src/forge_mirror.om"
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "omega-forge-mirror" ]; then
+  echo "Building omega-forge-mirror (x86linux + a64linux)..."
+  build_pair omega-forge-mirror \
+    "$ROOT/src/plat_linux.om" "$ROOT/src/util.om" "$ROOT/src/forge_mirror.om"
+fi
 
-echo "Building omega-credit-ledger (x86linux + a64linux)..."
-build_pair omega-credit-ledger \
-  "$ROOT/src/crypto/sha512.om" "$ROOT/src/crypto/ed25519.om" \
-  "$ROOT/src/plat_linux.om" "$ROOT/src/util.om" "$ROOT/src/credit_ledger.om"
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "omega-credit-ledger" ]; then
+  echo "Building omega-credit-ledger (x86linux + a64linux)..."
+  build_pair omega-credit-ledger \
+    "$ROOT/src/crypto/sha512.om" "$ROOT/src/crypto/ed25519.om" \
+    "$ROOT/src/plat_linux.om" "$ROOT/src/util.om" "$ROOT/src/credit_ledger.om"
+fi
+
+if [ "$TARGET" = "all" ] || [ "$TARGET" = "omega-wormhole-relay" ]; then
+  echo "Building omega-wormhole-relay (x86linux + a64linux)..."
+  build_pair omega-wormhole-relay \
+    "$ROOT/src/crypto/sha256.om" "$ROOT/src/wormhole_gene_relay.om"
+fi
 
 (
   cd "$ROOT/bin"
-  shasum -a 256 omega-droid-node-* omega-forge-mirror-* omega-credit-ledger-* > SHA256SUMS.txt
+  shasum -a 256 omega-droid-node-* omega-forge-mirror-* omega-credit-ledger-* omega-wormhole-relay-* > SHA256SUMS.txt
 )
 ls -lh "$ROOT/bin/"
 cat "$ROOT/bin/SHA256SUMS.txt"

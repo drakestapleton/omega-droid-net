@@ -32,8 +32,10 @@ echo "=== [2/4] Installing Pure-Omega static ELFs (zero libc) ==="
 install -m 0755 "$ROOT/bin/omega-droid-node-${ARCH}" /usr/local/bin/omega-droid-node
 install -m 0755 "$ROOT/bin/omega-forge-mirror-${ARCH}" /usr/local/bin/omega-forge-mirror
 install -m 0755 "$ROOT/bin/omega-credit-ledger-${ARCH}" /usr/local/bin/omega-credit-ledger
+install -m 0755 "$ROOT/bin/omega-wormhole-relay-${ARCH}" /usr/local/bin/omega-wormhole-relay
 
 /usr/local/bin/omega-droid-node selftest
+OMGW_SELFTEST=1 /usr/local/bin/omega-wormhole-relay
 
 echo "=== [3/4] Generating Ed25519 Droid Identity & Services ==="
 mkdir -p /etc/omega-droid /var/www/interplane-mirror/git
@@ -88,11 +90,30 @@ LimitNOFILE=65536
 WantedBy=multi-user.target
 EOF
 
+cat >/etc/systemd/system/omega-wormhole.service <<EOF
+[Unit]
+Description=Pure-Omega OMGW01+OMBS01 Wormhole Gene Relay (${REG})
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+Environment=RELAY_BIND_IP=${PRIV_IP}
+Environment=RELAY_PORT=19140
+Environment=UPSTREAM_IP=127.0.0.1
+Environment=UPSTREAM_PORT=19135
+ExecStart=/usr/local/bin/omega-wormhole-relay
+Restart=always
+RestartSec=2
+LimitNOFILE=65536
+[Install]
+WantedBy=multi-user.target
+EOF
+
 systemctl daemon-reload
-systemctl enable --now omega-droid.service omega-forge-mirror.service
+systemctl enable --now omega-droid.service omega-forge-mirror.service omega-wormhole.service
 
 echo "=== [4/4] Emitting Ed25519-Signed OMDN01 Join Receipt ==="
 /usr/local/bin/omega-droid-node patrol "${REG}" --key /etc/omega-droid/droid.key
 echo ""
-echo "DONE! Your Pure-Omega Droid Node (${REG}) is live on :19431 (OMTN01) and :8080 (Forge Mirror)."
+echo "DONE! Your Pure-Omega Droid Node (${REG}) is live on :19431 (OMTN01), :8080 (Forge Mirror), and :19140 (OMGW01 Wormhole Relay)."
 echo "Public Ed25519 Key: $(cat /etc/omega-droid/droid.pub)"
