@@ -18,7 +18,9 @@ const TN_MAX_CHUNK ulong 32768
 const TN_INNER_HDR ulong 8
 const TN_MAX_CT ulong 32792
 const TN_WIRE_CAP ulong 32816
-const TN_REPLAY_CAP ulong 64
+const TN_REPLAY_BUCKETS ulong 512
+const TN_REPLAY_SLOTS ulong 8
+const TN_REPLAY_BKT_BYTES ulong 136
 const TN_HS_TIMEOUT_MS long 10000
 const TN_IO_TIMEOUT_MS long 30000
 const TN_POLL_IDLE_NS long 300000000000
@@ -40,11 +42,14 @@ text tn_dom_ks2c "OMTN01-KDF-S2C"
 text tn_dom_ic2s "OMTN01-IV-C2S"
 text tn_dom_is2c "OMTN01-IV-S2C"
 text tn_proc_fd "/proc/self/fd/"
+text tn_kw_any "any"
 
 global tn_my_seed uchar 32
 global tn_my_pk uchar 32
-global tn_allow_pks uchar 1024
+global tn_allow_pks uchar *
+global tn_allow_cap ulong 1
 global tn_allow_cnt ulong 1
+global tn_allow_open ulong 1
 global tn_peer_pk uchar 32
 global tn_c_nonce uchar 16
 global tn_s_nonce uchar 16
@@ -107,7 +112,7 @@ end
 ret add pl cnt
 end
 
-fn tn_ring_check_slot ring view uchar 1032 s ulong nc view uchar 16 to bool
+fn tn_ring_check_slot ring view uchar 136 s ulong nc view uchar 16 to bool
 base = add 8 mul s 16
 for i ulong 16
 if ne get ring add base i get nc i
@@ -117,14 +122,14 @@ end
 ret true
 end
 
-note Atomic cross-process anti-replay ring check & record via memfd + /proc/self/fd + flock.
+note Atomic cross-process 4096-slot bucketed anti-replay ring via memfd + /proc/self/fd + flock.
 fn tn_replay_check_and_add nc view uchar 16 to bool
 mfd = get tn_replay_mfd 0
 if lt mfd 0
 ret false
 end
 pbuf = new uchar 64 0
-ring = new uchar 1032 0
+ring = new uchar 136 0
 plen = tn_build_proc_fd_path mfd pbuf
 lfd = pl_open_rdwr part pbuf 0 plen
 if lt lfd 0
@@ -134,38 +139,184 @@ if ne pl_flock_ex int lfd 0
 pl_close int lfd
 ret false
 end
-if ne pl_pread int lfd ring 1032 0 1032
+bucket = and ul_get_u64le nc 0 511
+pos = long mul bucket TN_REPLAY_BKT_BYTES
+if ne pl_pread int lfd ring 136 pos 136
 pl_flock_un int lfd
 pl_close int lfd
 ret false
 end
 cnt = ul_get_u64le ring 0
 used = cnt
-if gt used TN_REPLAY_CAP
-used = TN_REPLAY_CAP
+if gt used TN_REPLAY_SLOTS
+used = TN_REPLAY_SLOTS
 end
-for s ulong used bound 64
+for s ulong used bound 8
 if tn_ring_check_slot ring s nc
 pl_flock_un int lfd
 pl_close int lfd
 ret false
 end
 end
-slot = rem cnt TN_REPLAY_CAP
+slot = rem cnt TN_REPLAY_SLOTS
 base = add 8 mul slot 16
 for i ulong 16
 put ring add base i get nc i
 end
 ul_put_u64le ring 0 add cnt 1
-wr = pl_pwrite int lfd ring 1032 0
+wr = pl_pwrite int lfd ring 136 pos
 pl_flock_un int lfd
 pl_close int lfd
-ret eq wr 1032
+ret eq wr 136
+end
+
+fn tn_allow_add_pk pk view uchar 32 to bool
+cnt = get tn_allow_cnt 0
+cap = get tn_allow_cap 0
+if ge cnt cap
+ncap = ulong 32
+if gt cap 0
+ncap = mul cap 2
+end
+er = enlarge tn_allow_pks mul ncap 32
+if ne er 0
+ret false
+end
+put tn_allow_cap 0 ncap
+end
+base = mul cnt 32
+for i ulong 32
+put tn_allow_pks add base i get pk i
+end
+put tn_allow_cnt 0 add cnt 1
+ret true
+end
+
+fn tn_allow_parse_line lb view uchar 256 llen ulong added edit ulong 1 to bool
+pk = new uchar 32 0
+lh = new uchar 64 0
+p = ulong 0
+while lt p llen bound 256
+if not ul_is_ws get lb p
+break
+end
+p = add p 1
+end
+if ge p llen
+ret true
+end
+if eq get lb p 35
+ret true
+end
+if lt sub llen p 64
+ret false
+end
+for j ulong 64
+put lh j get lb add p j
+end
+if gt llen add p 64
+nxt = get lb add p 64
+if and not ul_is_ws nxt ne nxt 35
+ret false
+end
+end
+if not ul_hex_decode_32 lh 0 pk
+ret false
+end
+if not tn_allow_add_pk pk
+ret false
+end
+put added 0 add get added 0 1
+ret true
+end
+
+fn tn_allow_feed chunk view uchar 4096 rn ulong lb edit uchar 256 st edit ulong 2 added edit ulong 1 to bool
+for i ulong rn bound 4096
+ch = get chunk i
+if eq ch 10
+if eq get st 1 0
+if gt get st 0 0
+if not tn_allow_parse_line lb get st 0 added
+ret false
+end
+end
+end
+put st 0 0
+put st 1 0
+else
+if eq get st 1 0
+ll = get st 0
+if lt ll 255
+put lb ll ch
+put st 0 add ll 1
+else
+put st 1 1
+end
+end
+end
+end
+ret true
+end
+
+fn tn_load_allowlist spec view uchar * slen ulong to bool
+pk = new uchar 32 0
+chunk = new uchar 4096 0
+lb = new uchar 256 0
+st = new ulong 2 0
+added = new ulong 1 0
+put tn_allow_cnt 0 0
+put tn_allow_open 0 0
+if ul_streq spec slen tn_kw_any
+put tn_allow_open 0 1
+ret true
+end
+if eq slen 64
+if ul_hex_decode_32 spec 0 pk
+ret tn_allow_add_pk pk
+end
+end
+fd = pl_open_rd part spec 0 slen
+if lt fd 0
+ret false
+end
+ok = true
+while true bound 9223372036854775807
+rn = pl_read int fd chunk 0 4096
+if eq rn -4
+continue
+end
+if lt rn 0
+ok = false
+break
+end
+if eq rn 0
+break
+end
+if not tn_allow_feed chunk ulong rn lb st added
+ok = false
+break
+end
+end
+pl_close int fd
+if not ok
+ret false
+end
+if eq get st 1 0
+if gt get st 0 0
+if not tn_allow_parse_line lb get st 0 added
+ret false
+end
+end
+end
+ret gt get added 0 0
 end
 
 fn tn_allow_contains pk view uchar 32 to bool
+if ne get tn_allow_open 0 0
+ret true
+end
 cnt = get tn_allow_cnt 0
-for s ulong cnt bound 32
+for s ulong cnt bound 9223372036854775807
 base = mul s 32
 diff = uchar 0
 for i ulong 32
@@ -650,6 +801,13 @@ p3 = shl and aux 4294967295 32
 ret or p0 p3
 end
 
+fn tn_pack_ih_sid ftype ulong sid ulong aux ulong to ulong
+p0 = and ftype 255
+p2 = shl and sid 65535 16
+p3 = shl and aux 4294967295 32
+ret or or p0 p2 p3
+end
+
 fn tn_apply_tamper wbuf edit uchar 32816 ct_len ulong to void
 tm = get tn_tamper_mode 0
 if eq tm 1
@@ -697,6 +855,24 @@ end
 ct_len = add add TN_INNER_HDR plen 16
 tn_write_hdr wbuf TN_MT_ENC and seq 4294967295 ct_len
 ul_put_u64le wbuf 16 tn_pack_ih ftype aux
+for i ulong plen bound 32768
+put wbuf add 24 i get pay i
+end
+ret tn_seal_and_send fd seq wbuf ct_len
+end
+
+fn tn_send_frame_sid fd int ftype ulong sid ulong aux ulong pay view uchar * plen ulong to ulong
+wbuf = new uchar 32816 0
+if gt plen TN_MAX_CHUNK
+ret OMTN_ERR_PROTO
+end
+seq = get tn_tx_seq 0
+if ge seq 4294967295
+ret OMTN_ERR_REPLAY
+end
+ct_len = add add TN_INNER_HDR plen 16
+tn_write_hdr wbuf TN_MT_ENC and seq 4294967295 ct_len
+ul_put_u64le wbuf 16 tn_pack_ih_sid ftype sid aux
 for i ulong plen bound 32768
 put wbuf add 24 i get pay i
 end
@@ -823,7 +999,7 @@ buf = new uchar 32768 0
 meta = new ulong 5 0
 app_eof = false
 tun_eof = false
-while or not app_eof not tun_eof bound 1000000000
+while or not app_eof not tun_eof bound 9223372036854775807
 if tun_eof
 tn_set_pfd pfds 0 -1 0
 else

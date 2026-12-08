@@ -49,9 +49,10 @@ global g_w_r409      ulong 1
 global g_w_r426      ulong 1
 global g_w_r74       ulong 1
 global g_w_qdrops    ulong 1
-global g_w_last_seq  ulong 16
-global g_w_peer_bad  ulong 16
-global g_w_peer_quar uchar 16
+global g_w_peer_cap  ulong 1
+global g_w_last_seq  ulong *
+global g_w_peer_bad  ulong *
+global g_w_peer_quar uchar *
 
 text t_we_bip   "RELAY_BIND_IP="
 text t_we_port  "RELAY_PORT="
@@ -349,8 +350,36 @@ fn w_is_kill_gene to ulong
   ret 0
 end
 
+fn w_ensure_peer orig ulong to bool
+  cap = get g_w_peer_cap 0
+  if lt orig cap
+    ret true
+  end
+  ncap = ulong 16
+  if gt cap 0
+    ncap = cap
+  end
+  while le ncap orig bound 64
+    ncap = mul ncap 2
+  end
+  e1 = enlarge g_w_last_seq ncap
+  if ne e1 0
+    ret false
+  end
+  e2 = enlarge g_w_peer_bad ncap
+  if ne e2 0
+    ret false
+  end
+  e3 = enlarge g_w_peer_quar ncap
+  if ne e3 0
+    ret false
+  end
+  put g_w_peer_cap 0 ncap
+  ret true
+end
+
 fn w_record_bad orig ulong to void
-  if lt orig 16
+  if w_ensure_peer orig
     nb = add get g_w_peer_bad orig 1
     put g_w_peer_bad orig nb
     if ge nb WG_QUAR_THRESH
@@ -361,7 +390,11 @@ end
 
 fn w_quar_mask to ulong
   m = ulong 0
-  for i ulong 8
+  lim = get g_w_peer_cap 0
+  if gt lim 32
+    lim = ulong 32
+  end
+  for i ulong lim bound 32
     if ne get g_w_peer_quar i 0
       m = or m shl ulong 1 i
     end
@@ -445,8 +478,10 @@ fn w_validate_hdr nr ulong to ulong
   if ne and vf 15 1
     ret 400
   end
-  b5 = ulong get g_w_pkt 5
-  orig = and b5 15
+  orig = ulong get g_w_pkt 5
+  if not w_ensure_peer orig
+    ret 503
+  end
   if ne get g_w_peer_quar orig 0
     put g_w_qdrops 0 add get g_w_qdrops 0 1
     ret 403
@@ -467,8 +502,7 @@ fn w_validate_hdr nr ulong to ulong
 end
 
 fn w_validate_auth nr ulong to ulong
-  b5 = ulong get g_w_pkt 5
-  orig = and b5 15
+  orig = ulong get g_w_pkt 5
   plen = sub nr WG_HDR_SZ
   hdr_root = w_pkt_u64 16
   if ne hdr_root w_compute_batch_root plen
@@ -509,8 +543,7 @@ fn w_validate_pkt nr ulong to ulong
   if ne arc 0
     ret arc
   end
-  b5 = ulong get g_w_pkt 5
-  orig = and b5 15
+  orig = ulong get g_w_pkt 5
   cseq = w_pkt_u32 8
   vf = ulong get g_w_pkt 4
   mode = and shr vf 4 3
@@ -543,7 +576,7 @@ fn w_build_test_gene orig ulong cseq ulong btag ulong slot ulong dsw ulong tampe
   put g_w_pkt 3 uchar 87
   vf = or ulong 1 shl slot 6
   put g_w_pkt 4 uchar vf
-  put g_w_pkt 5 uchar and orig 15
+  put g_w_pkt 5 uchar and orig 255
   w_pkt_put16 6 88
   w_pkt_put32 8 cseq
   w_pkt_put16 12 dsw
@@ -567,7 +600,7 @@ fn w_build_test_ombs01 orig ulong cseq ulong occ ulong quorum ulong drift ulong 
   put g_w_pkt 2 uchar 71
   put g_w_pkt 3 uchar 87
   put g_w_pkt 4 uchar 17
-  put g_w_pkt 5 uchar and orig 15
+  put g_w_pkt 5 uchar and orig 255
   w_pkt_put16 6 0
   w_pkt_put32 8 cseq
   w_pkt_put16 12 1

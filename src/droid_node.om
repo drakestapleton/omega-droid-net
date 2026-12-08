@@ -11,9 +11,8 @@ note   - serve <ip:port> --key <k> --allow-peer <mesh.pub> : authenticated OMTN0
 
 const DN_F_PING ulong 8
 const DN_F_PONG ulong 9
-const DN_MAX_CHILDREN ulong 32
 
-text dn_use "usage:\n  omega-droid-node keygen <prefix>\n  omega-droid-node selftest\n  omega-droid-node patrol <reg> --key <droid.key> [--peer <ip:port>]\n  omega-droid-node serve <bind_ip:port> --key <droid.key> --allow-peer <mesh.pub>\n"
+text dn_use "usage:\n  omega-droid-node keygen <prefix>\n  omega-droid-node selftest\n  omega-droid-node patrol <reg> --key <droid.key> [--peer <ip:port>]\n  omega-droid-node serve <bind_ip:port> --key <droid.key> --allow-peer <mesh.pub|hex|any> [--workers K] [--max-conns N]\n"
 text dn_c_kgen "keygen"
 text dn_c_self "selftest"
 text dn_c_pat "patrol"
@@ -22,6 +21,8 @@ text dn_c_mping "mesh-ping"
 text dn_f_key "--key"
 text dn_f_apeer "--allow-peer"
 text dn_f_peer "--peer"
+text dn_f_work "--workers"
+text dn_f_mcon "--max-conns"
 text dn_mp_ok "OMDN01 MESH_PONG rtt_ms="
 text dn_mp_fail "OMDN01 MESH_FAIL code="
 text dn_ext_key ".key"
@@ -47,6 +48,8 @@ text dn_rfc_b "5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb"
 text dn_rfc_ss "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742"
 
 global dn_active ulong 1
+global dn_max_conns ulong 1
+global dn_workers ulong 1
 global dn_msg uchar 512
 global dn_mlen ulong 1
 global dn_reg uchar 32
@@ -145,22 +148,22 @@ end
 ret true
 end
 
+fn dn_parse_arg_u64 idx ulong dst edit ulong 1 to bool
+b = new uchar 64 0
+n = pl_arg idx b
+if le n 0
+ret false
+end
+ret ul_parse_u64 b 0 ulong n dst
+end
+
 fn dn_load_peers peer_i ulong to bool
 kb = new uchar 4096 0
-pks = new uchar 1024 0
-cnt = new ulong 1 0
 pn = pl_arg peer_i kb
 if le pn 0
 ret false
 end
-if not ul_load_allowlist kb ulong pn pks cnt
-ret false
-end
-for i ulong 1024
-put tn_allow_pks i get pks i
-end
-put tn_allow_cnt 0 get cnt 0
-ret true
+ret tn_load_allowlist kb ulong pn
 end
 
 fn dn_mput_bytes s view uchar * to void
@@ -353,7 +356,7 @@ ret dn_emit_signed_patrol ams ims pms
 end
 
 fn dn_reap to void
-for i ulong 64
+while true bound 9223372036854775807
 pid = pl_wait_wnohang
 if le pid 0
 break
@@ -394,7 +397,7 @@ for k ulong 32
 put pk_out k get tn_my_pk k
 end
 ul_puts dn_srv_l1
-ul_put_ipv4 ip
+ul_print_ipv4 ip
 ul_puts dn_srv_l2
 ul_put_u64 port
 ul_puts dn_srv_l3
@@ -404,13 +407,22 @@ ul_flush 1
 end
 
 fn dn_accept_loop lfd int to int
+pfds = new uchar 8 0
+tn_set_pfd pfds 0 lfd 1
+mcon = get dn_max_conns 0
 while true bound 9223372036854775807
+dn_reap
+pr = pl_pollfds pfds 8 1000000000
+if le pr 0
+continue
+end
+while true bound 4096
 dn_reap
 cfd = pl_tcp_accept_now lfd
 if lt cfd 0
-continue
+break
 end
-if ge get dn_active 0 DN_MAX_CHILDREN
+if and gt mcon 0 ge get dn_active 0 mcon
 pl_close int cfd
 continue
 end
@@ -427,6 +439,7 @@ else
 pl_close int cfd
 end
 end
+end
 ret 0
 end
 
@@ -435,8 +448,11 @@ ab = new uchar 256 0
 bip = new ulong 1 0
 bport = new ulong 1 0
 lport = new ulong 1 0
+val = new ulong 1 0
 key_i = ulong 0
 peer_i = ulong 0
+put dn_workers 0 1
+put dn_max_conns 0 0
 if lt argc 6
 ul_eputs dn_use
 ret 2
@@ -461,6 +477,22 @@ peer_i = add i 1
 i = add i 2
 continue
 end
+if and dn_arg_eq i dn_f_work lt add i 1 argc
+if or not dn_parse_arg_u64 add i 1 val or eq get val 0 0 gt get val 0 256
+ret 2
+end
+put dn_workers 0 get val 0
+i = add i 2
+continue
+end
+if and dn_arg_eq i dn_f_mcon lt add i 1 argc
+if not dn_parse_arg_u64 add i 1 val
+ret 2
+end
+put dn_max_conns 0 get val 0
+i = add i 2
+continue
+end
 ret 2
 end
 if or eq key_i 0 eq peer_i 0
@@ -474,7 +506,25 @@ if lt mfd 0
 ret 3
 end
 put tn_replay_mfd 0 int mfd
-lfd = pl_tcp_listen get bip 0 get bport 0 lport
+nw = get dn_workers 0
+if gt nw 1
+if eq get bport 0 0
+ret 2
+end
+w = ulong 1
+while lt w nw bound 256
+wpid = pl_fork
+if eq wpid 0
+lfd_w = pl_tcp_listen_nb_rp get bip 0 get bport 0 lport
+if lt lfd_w 0
+exit 20
+end
+exit dn_accept_loop int lfd_w
+end
+w = add w 1
+end
+end
+lfd = pl_tcp_listen_nb_rp get bip 0 get bport 0 lport
 if lt lfd 0
 ret 20
 end

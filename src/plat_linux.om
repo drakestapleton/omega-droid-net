@@ -145,12 +145,110 @@ ret -5
 end
 bp = or shl ulong get pl_sa 2 8 ulong get pl_sa 3
 put out_port 0 bp
-lr = listen int fd 64
+lr = listen int fd 4096
 if ne lr 0
 ign4 = fclose int fd
 ret lr
 end
 ret fd
+end
+
+fn pl_tcp_listen_rp ipv4 ulong port ulong out_port edit ulong 1 to long
+if eq ipv4 0
+ret -12
+end
+fd = socknew 2 1 0
+if lt fd 0
+ret fd
+end
+put pl_opt 0 1
+put pl_opt 1 0
+put pl_opt 2 0
+put pl_opt 3 0
+ign = sockopt int fd 1 2 pl_opt 0 4
+ign_rp = sockopt int fd 1 15 pl_opt 0 4
+pl_fill_sa ipv4 port
+br = bind int fd pl_sa 0 16
+if ne br 0
+ign2 = fclose int fd
+ret br
+end
+sn = sockname int fd pl_sa 0 16
+if ne sn 16
+ign3 = fclose int fd
+ret -5
+end
+bp = or shl ulong get pl_sa 2 8 ulong get pl_sa 3
+put out_port 0 bp
+lr = listen int fd 4096
+if ne lr 0
+ign4 = fclose int fd
+ret lr
+end
+ret fd
+end
+
+fn pl_tcp_listen_nb_rp ipv4 ulong port ulong out_port edit ulong 1 to long
+if eq ipv4 0
+ret -12
+end
+fd = socknew 2 2049 0
+if lt fd 0
+ret fd
+end
+put pl_opt 0 1
+put pl_opt 1 0
+put pl_opt 2 0
+put pl_opt 3 0
+ign = sockopt int fd 1 2 pl_opt 0 4
+ign_rp = sockopt int fd 1 15 pl_opt 0 4
+pl_fill_sa ipv4 port
+br = bind int fd pl_sa 0 16
+if ne br 0
+ign2 = fclose int fd
+ret br
+end
+sn = sockname int fd pl_sa 0 16
+if ne sn 16
+ign3 = fclose int fd
+ret -5
+end
+bp = or shl ulong get pl_sa 2 8 ulong get pl_sa 3
+put out_port 0 bp
+lr = listen int fd 4096
+if ne lr 0
+ign4 = fclose int fd
+ret lr
+end
+ret fd
+end
+
+fn pl_tcp_accept_nb lfd int to long
+while true bound 64
+r = accept lfd 2048
+if eq r -4
+continue
+end
+ret r
+end
+ret -5
+end
+
+fn pl_tcp_connect_nb ipv4 ulong port ulong to long
+if eq ipv4 0
+ret -12
+end
+fd = socknew 2 2049 0
+if lt fd 0
+ret fd
+end
+pl_fill_sa ipv4 port
+cr = connect int fd pl_sa 0 16
+if or eq cr 0 eq cr -115
+ret fd
+end
+ign = fclose int fd
+ret cr
 end
 
 fn pl_tcp_accept_now lfd int to long
@@ -235,6 +333,34 @@ end
 ret -5
 end
 
+fn pl_sock_recv_nb fd int buf edit uchar * off ulong n ulong to long
+if eq n 0
+ret 0
+end
+while true bound 64
+r = recv fd buf off n 64
+if eq r -4
+continue
+end
+ret r
+end
+ret -5
+end
+
+fn pl_sock_send_nb fd int buf edit uchar * off ulong n ulong to long
+if eq n 0
+ret 0
+end
+while true bound 64
+r = send fd buf off n 64
+if eq r -4
+continue
+end
+ret r
+end
+ret -5
+end
+
 fn pl_pollfds pfds edit uchar * n ulong timeout_ns long to long
 while true bound 1024
 r = pollfds pfds 0 n timeout_ns
@@ -259,7 +385,7 @@ fd = memfd pl_mfd_name 0 len pl_mfd_name 0
 if lt fd 0
 ret fd
 end
-tr = ftrunc int fd 1032
+tr = ftrunc int fd 69632
 if ne tr 0
 ign = fclose int fd
 ret tr

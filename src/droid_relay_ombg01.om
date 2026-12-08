@@ -36,9 +36,10 @@ global g_r_em_dem     ulong 1
 global g_r_r401       ulong 1
 global g_r_r409       ulong 1
 global g_r_qdrops     ulong 1
-global g_r_last_seq   ulong 8
-global g_r_peer_bad   ulong 8
-global g_r_peer_quar  uchar 8
+global g_r_peer_cap   ulong 1
+global g_r_last_seq   ulong *
+global g_r_peer_bad   ulong *
+global g_r_peer_quar  uchar *
 
 text t_re_port   "RELAY_PORT="
 text t_re_uip    "UPSTREAM_IP="
@@ -276,8 +277,36 @@ fn r_count_stops cnt ulong to ulong
   ret sc
 end
 
+fn r_ensure_peer rid ulong to bool
+  cap = get g_r_peer_cap 0
+  if lt rid cap
+    ret true
+  end
+  ncap = ulong 16
+  if gt cap 0
+    ncap = cap
+  end
+  while le ncap rid bound 64
+    ncap = mul ncap 2
+  end
+  e1 = enlarge g_r_last_seq ncap
+  if ne e1 0
+    ret false
+  end
+  e2 = enlarge g_r_peer_bad ncap
+  if ne e2 0
+    ret false
+  end
+  e3 = enlarge g_r_peer_quar ncap
+  if ne e3 0
+    ret false
+  end
+  put g_r_peer_cap 0 ncap
+  ret true
+end
+
 fn r_record_bad rid ulong to void
-  if lt rid 8
+  if r_ensure_peer rid
     nb = add get g_r_peer_bad rid 1
     put g_r_peer_bad rid nb
     if ge nb RLY_QUAR_THRESH
@@ -288,7 +317,11 @@ end
 
 fn r_quar_mask to ulong
   m = ulong 0
-  for i ulong 8
+  lim = get g_r_peer_cap 0
+  if gt lim 32
+    lim = ulong 32
+  end
+  for i ulong lim bound 32
     q = get g_r_peer_quar i
     if ne q 0
       m = or m shl ulong 1 i
@@ -314,11 +347,12 @@ fn r_validate_pkt nr ulong to ulong
     ret 400
   end
   rid = ulong get g_r_pkt 5
-  if lt rid 8
-    if ne get g_r_peer_quar rid 0
-      put g_r_qdrops 0 add get g_r_qdrops 0 1
-      ret 403
-    end
+  if not r_ensure_peer rid
+    ret 503
+  end
+  if ne get g_r_peer_quar rid 0
+    put g_r_qdrops 0 add get g_r_qdrops 0 1
+    ret 403
   end
   cnt = r_pkt_u16 6
   if eq cnt 0
@@ -349,15 +383,13 @@ fn r_validate_pkt nr ulong to ulong
     ret 401
   end
   bseq = r_pkt_u32 8
-  if lt rid 8
-    prev = get g_r_last_seq rid
-    if le bseq prev
-      put g_r_em_dem 0 add get g_r_em_dem 0 r_count_stops cnt
-      put g_r_r409 0 add get g_r_r409 0 1
-      ret 409
-    end
-    put g_r_last_seq rid bseq
+  prev = get g_r_last_seq rid
+  if le bseq prev
+    put g_r_em_dem 0 add get g_r_em_dem 0 r_count_stops cnt
+    put g_r_r409 0 add get g_r_r409 0 1
+    ret 409
   end
+  put g_r_last_seq rid bseq
   put g_r_fwd_bat 0 add get g_r_fwd_bat 0 1
   put g_r_fwd_frm 0 add get g_r_fwd_frm 0 cnt
   put g_r_stops_ok 0 add get g_r_stops_ok 0 r_count_stops cnt

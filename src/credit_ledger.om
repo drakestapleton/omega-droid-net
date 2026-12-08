@@ -17,6 +17,8 @@ text cl_sum2 " rejected="
 
 global cl_fbuf uchar 65536
 global cl_line uchar 1024
+global cl_llen ulong 1
+global cl_skip_eol ulong 1
 global cl_ver ulong 1
 global cl_rej ulong 1
 
@@ -117,22 +119,27 @@ ul_puts cl_ok2
 end
 
 fn cl_scan_buf tot ulong to void
-start = ulong 0
 for i ulong tot bound 65536
 ch = get cl_fbuf i
-if or eq ch 10 eq i sub tot 1
-endp = i
-if and eq i sub tot 1 ne ch 10
-endp = add i 1
+if eq ch 10
+if eq get cl_skip_eol 0 0
+ll = get cl_llen 0
+if gt ll 0
+cl_verify_line ll
 end
-llen = sub endp start
-if and gt llen 0 le llen 1000
-for k ulong llen bound 1024
-put cl_line k get cl_fbuf add start k
 end
-cl_verify_line llen
+put cl_llen 0 0
+put cl_skip_eol 0 0
+else
+if eq get cl_skip_eol 0 0
+ll = get cl_llen 0
+if lt ll 1000
+put cl_line ll ch
+put cl_llen 0 add ll 1
+else
+put cl_skip_eol 0 1
 end
-start = add i 1
+end
 end
 end
 end
@@ -160,15 +167,36 @@ fd = pl_open_rd part pb 0 ulong pn
 if lt fd 0
 ret 3
 end
+put cl_llen 0 0
+put cl_skip_eol 0 0
+ok = true
+while true bound 9223372036854775807
 rn = pl_read int fd fb 0 65536
-pl_close int fd
-if le rn 0
-ret 3
+if eq rn -4
+continue
+end
+if lt rn 0
+ok = false
+break
+end
+if eq rn 0
+break
 end
 for i ulong ulong rn bound 65536
 put cl_fbuf i get fb i
 end
 cl_scan_buf ulong rn
+end
+pl_close int fd
+if not ok
+ret 3
+end
+if eq get cl_skip_eol 0 0
+ll = get cl_llen 0
+if gt ll 0
+cl_verify_line ll
+end
+end
 ul_puts cl_sum1
 ul_put_u64 get cl_ver 0
 ul_puts cl_sum2

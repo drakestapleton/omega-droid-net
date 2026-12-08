@@ -454,7 +454,7 @@ end
 
 fn ul_write_all_fd fd int buf view uchar * off ulong n ulong to bool
 done = ulong 0
-while lt done n bound 65536
+while lt done n bound 9223372036854775807
 w = pl_write fd buf add off done sub n done
 if eq w -4
 continue
