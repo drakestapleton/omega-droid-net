@@ -18,8 +18,10 @@ deriving DecidableEq, Repr
 
 /-- Candidate submission verified offline by credit_ledger / bounty_market_ombn01. -/
 structure Submission where
+  verifierShaOk : Bool
   omp672Ok      : Bool
   isReplay      : Bool
+  replayLogFull : Bool
   scoreQ32      : Nat
   settledBefore : Nat
 deriving DecidableEq, Repr
@@ -28,8 +30,10 @@ deriving DecidableEq, Repr
 def settleAdmit (m : BountyManifest) (s : Submission) : Bool :=
   m.dualMagicOk &&
   m.issuerSigOk &&
+  s.verifierShaOk &&
   s.omp672Ok &&
   (!s.isReplay) &&
+  (!s.replayLogFull) &&
   (s.settledBefore < m.maxSettlements) &&
   (s.scoreQ32 > m.baselineQ32) &&
   (s.scoreQ32 - m.baselineQ32 ≥ m.minDeltaQ32)
@@ -51,7 +55,7 @@ theorem admit_enforces_progress_and_cap (m : BountyManifest) (s : Submission)
     s.scoreQ32 ≥ m.baselineQ32 + m.minDeltaQ32 ∧ s.settledBefore < m.maxSettlements := by
   unfold settleAdmit at h
   simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at h
-  rcases h with ⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, hcap⟩, hgt⟩, hdelta⟩
+  rcases h with ⟨⟨⟨⟨⟨⟨⟨⟨_, _⟩, _⟩, _⟩, _⟩, _⟩, hcap⟩, hgt⟩, hdelta⟩
   constructor
   · omega
   · exact hcap
@@ -79,43 +83,55 @@ def sampleManifest : BountyManifest :=
 /-- Neg Ctrl 1: 1-bit signature tamper -> mintedCredits = 0 (rc=61). -/
 theorem neg_ctrl_tampered_sig :
     mintedCredits { sampleManifest with issuerSigOk := false }
-      { omp672Ok := true, isReplay := false, scoreQ32 := 1500, settledBefore := 0 } = 0 := by
+      { verifierShaOk := true, omp672Ok := true, isReplay := false, replayLogFull := false, scoreQ32 := 1500, settledBefore := 0 } = 0 := by
   rfl
 
-/-- Neg Ctrl 2: Corrupted 672B .omp capsule -> mintedCredits = 0 (rc=15). -/
+/-- Neg Ctrl 2: Pinned verifier SHA-256 mismatch -> mintedCredits = 0 (rc=62). -/
+theorem neg_ctrl_verifier_mismatch :
+    mintedCredits sampleManifest
+      { verifierShaOk := false, omp672Ok := true, isReplay := false, replayLogFull := false, scoreQ32 := 1500, settledBefore := 0 } = 0 := by
+  rfl
+
+/-- Neg Ctrl 3: Corrupted 672B .omp capsule -> mintedCredits = 0 (rc=15). -/
 theorem neg_ctrl_bad_omp :
     mintedCredits sampleManifest
-      { omp672Ok := false, isReplay := false, scoreQ32 := 1500, settledBefore := 0 } = 0 := by
+      { verifierShaOk := true, omp672Ok := false, isReplay := false, replayLogFull := false, scoreQ32 := 1500, settledBefore := 0 } = 0 := by
   rfl
 
-/-- Neg Ctrl 3: Duplicate/replay submission -> mintedCredits = 0 (rc=49 / HTTP 409). -/
+/-- Neg Ctrl 4: Duplicate/replay submission -> mintedCredits = 0 (rc=49 / HTTP 409). -/
 theorem neg_ctrl_replay :
     mintedCredits sampleManifest
-      { omp672Ok := true, isReplay := true, scoreQ32 := 1500, settledBefore := 0 } = 0 := by
+      { verifierShaOk := true, omp672Ok := true, isReplay := true, replayLogFull := false, scoreQ32 := 1500, settledBefore := 0 } = 0 := by
   rfl
 
-/-- Neg Ctrl 4: Suboptimal bound (score <= baseline) -> mintedCredits = 0 (rc=42). -/
+/-- Neg Ctrl 5: Full replay log (anti-truncation guard) -> mintedCredits = 0 (rc=50). -/
+theorem neg_ctrl_replay_log_full :
+    mintedCredits sampleManifest
+      { verifierShaOk := true, omp672Ok := true, isReplay := false, replayLogFull := true, scoreQ32 := 1500, settledBefore := 0 } = 0 := by
+  rfl
+
+/-- Neg Ctrl 6: Suboptimal bound (score <= baseline) -> mintedCredits = 0 (rc=42). -/
 theorem neg_ctrl_suboptimal :
     mintedCredits sampleManifest
-      { omp672Ok := true, isReplay := false, scoreQ32 := 1000, settledBefore := 0 } = 0 := by
+      { verifierShaOk := true, omp672Ok := true, isReplay := false, replayLogFull := false, scoreQ32 := 1000, settledBefore := 0 } = 0 := by
   rfl
 
-/-- Neg Ctrl 5: Epsilon farming (delta = 1 < minDelta = 100) -> mintedCredits = 0 (rc=43). -/
+/-- Neg Ctrl 7: Epsilon farming (delta = 1 < minDelta = 100) -> mintedCredits = 0 (rc=43). -/
 theorem neg_ctrl_epsilon_farm :
     mintedCredits sampleManifest
-      { omp672Ok := true, isReplay := false, scoreQ32 := 1001, settledBefore := 0 } = 0 := by
+      { verifierShaOk := true, omp672Ok := true, isReplay := false, replayLogFull := false, scoreQ32 := 1001, settledBefore := 0 } = 0 := by
   rfl
 
-/-- Neg Ctrl 6: Exhausted max_settlements cap (settled = 5 >= 5) -> mintedCredits = 0 (rc=44). -/
+/-- Neg Ctrl 8: Exhausted max_settlements cap (settled = 5 >= 5) -> mintedCredits = 0 (rc=44). -/
 theorem neg_ctrl_max_settlements :
     mintedCredits sampleManifest
-      { omp672Ok := true, isReplay := false, scoreQ32 := 1500, settledBefore := 5 } = 0 := by
+      { verifierShaOk := true, omp672Ok := true, isReplay := false, replayLogFull := false, scoreQ32 := 1500, settledBefore := 5 } = 0 := by
   rfl
 
 /-- Positive Witness: Valid submission clears all gates and mints exact creditReward = 5000. -/
 theorem pos_ctrl_valid_settlement :
     mintedCredits sampleManifest
-      { omp672Ok := true, isReplay := false, scoreQ32 := 1250, settledBefore := 0 } = 5000 := by
+      { verifierShaOk := true, omp672Ok := true, isReplay := false, replayLogFull := false, scoreQ32 := 1250, settledBefore := 0 } = 5000 := by
   rfl
 
 end OmegaDroidNet.OMBN01

@@ -4,7 +4,7 @@ note Composed with src/crypto/{sha256,sha512,ed25519,ed_sign}.om (zero C, zero l
 note Commands:
 note   issue  <id> <dom> <base_q32> <min_delta_q32> <reward> <max_set> <ver_file> <in_file> <seed64> <out.ombn>
 note   verify <manifest.ombn>
-note   settle <manifest.ombn> <omp.omp> <witness> <score_q32> <settled_n> <replay.log> <seed64> <rcpt.log>
+note   settle <manifest.ombn> <ver_file> <omp.omp> <witness> <score_q32> <settled_n> <replay.log> <seed64> <rcpt.log>
 note Exit codes (fail-closed, forged_credit=0 on all rejections):
 note   0  = OK
 note   15 = corrupted/invalid 672B OMSC01 .omp capsule
@@ -12,7 +12,9 @@ note   42 = suboptimal bound (score_q32 <= baseline_score_q32)
 note   43 = anti-epsilon farming rejection (delta < min_delta_q32)
 note   44 = max_settlements cap exhausted
 note   49 = duplicate/replay submission refused (wire status 409)
+note   50 = replay log full (fail-closed against silent truncation)
 note   61 = 1-bit tamper / bad OMBN01 dual magic / invalid Ed25519 signature
+note   62 = pinned verifier_binary_sha256 mismatch
 
 const OMBN_SZ   ulong 256
 const OMP_SZ    ulong 672
@@ -51,6 +53,8 @@ text t_sub   "OMBN01_REJECT reason=suboptimal_bound forged_credit=0\n"
 text t_eps   "OMBN01_REJECT reason=epsilon_farming_blocked forged_credit=0\n"
 text t_cap   "OMBN01_REJECT reason=max_settlements_exhausted forged_credit=0\n"
 text t_rep   "OMBN01_REJECT reason=409_replay_refused forged_credit=0\n"
+text t_rfull "OMBN01_REJECT reason=replay_log_full forged_credit=0\n"
+text t_vbad  "OMBN01_REJECT reason=verifier_sha256_mismatch forged_credit=0\n"
 text t_iok1  "OMBN01_ISSUED bounty_id="
 text t_iok2  " domain="
 text t_iok3  " reward="
@@ -529,6 +533,10 @@ fn bm_check_and_log_replay argi ulong bid ulong to void
       i = add i 1
     end
   end
+  if gt add tot rlen FILE_CAP
+    bm_wstr 1 t_rfull
+    exit 50
+  end
   fdw = fopen bm_pbuf 0 ulong plen 577 420
   if lt fdw 0
     bm_wstr 1 t_io
@@ -763,23 +771,35 @@ fn bm_cmd_verify to int
   ret 0
 end
 
+fn bm_verify_pinned_verifier argi ulong to void
+  bm_sha256_file argi 0
+  for i ulong 32 bound 32
+    if ne get bm_vsha i get bm_hdr add 24 i
+      bm_wstr 1 t_vbad
+      exit 62
+    end
+  end
+  ret
+end
+
 fn bm_cmd_settle to int
-  if lt argcnt 10
+  if lt argcnt 11
     bm_wstr 1 t_use
     ret 2
   end
   bm_load_hdr 2
   bm_verify_hdr
-  bm_verify_omp 3
-  bm_sha256_file 4 2
+  bm_verify_pinned_verifier 3
+  bm_verify_omp 4
+  bm_sha256_file 5 2
   bid = bm_get_u64 8
   dom = bm_get_u32 16
   base = bm_get_u64 120
   mdelta = bm_get_u64 128
   rew = bm_get_u64 136
   maxs = bm_get_u32 144
-  score = bm_arg_u64 5
-  scnt = bm_arg_u64 6
+  score = bm_arg_u64 6
+  scnt = bm_arg_u64 7
   if ge scnt maxs
     bm_wstr 1 t_cap
     ret 44
@@ -793,9 +813,9 @@ fn bm_cmd_settle to int
     bm_wstr 1 t_eps
     ret 43
   end
-  bm_check_and_log_replay 7 bid
-  bm_arg_seed 8
-  bm_emit_omdn01 9 bid dom score rew
+  bm_check_and_log_replay 8 bid
+  bm_arg_seed 9
+  bm_emit_omdn01 10 bid dom score rew
   bm_wstr 1 t_sok1
   bm_wu64 1 bid
   bm_wstr 1 t_sok2

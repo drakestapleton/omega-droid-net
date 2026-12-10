@@ -72,38 +72,45 @@ done
 
 echo "=== 4. VALID SETTLEMENT + OMDN01 RECEIPT GENERATION ==="
 rm -f "$ROOT/out/replay.log" "$ROOT/out/settlement_rcpt.log"
-"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$OMP_YM" "$ROOT/docs/OMBN01_SPEC.md" 11000 0 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/settlement_rcpt.log"
+"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$ROOT/src/bounty_market_ombn01.om" "$OMP_YM" "$ROOT/docs/OMBN01_SPEC.md" 11000 0 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/settlement_rcpt.log"
 cat "$ROOT/out/settlement_rcpt.log"
 
-echo "=== 5. ALL 6 MANDATORY BROKEN-MODEL NEGATIVE CONTROLS (forged_credit=0) ==="
+echo "=== 5. ALL 8 MANDATORY BROKEN-MODEL NEGATIVE CONTROLS (forged_credit=0) ==="
 # 5a. 1-bit manifest signature/body tamper -> rc=61
 cp "$ROOT/bounties/1001_ym_canyon.ombn" "$ROOT/out/tamper.ombn"
 printf "\377" | dd of="$ROOT/out/tamper.ombn" bs=1 seek=120 count=1 conv=notrunc 2>/dev/null
 set +e
 "$HOST_BIN" verify "$ROOT/out/tamper.ombn"
 RC_TAMP=$?
-# 5b. Corrupted .omp capsule -> rc=15
+# 5b. Pinned verifier SHA-256 mismatch -> rc=62
+"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$ROOT/README.md" "$OMP_YM" "$ROOT/docs/OMBN01_SPEC.md" 11500 0 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
+RC_VER=$?
+# 5c. Corrupted .omp capsule -> rc=15
 printf "BADOMP000000" > "$ROOT/out/bad.omp"
-"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$ROOT/out/bad.omp" "$ROOT/docs/OMBN01_SPEC.md" 11500 0 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
+"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$ROOT/src/bounty_market_ombn01.om" "$ROOT/out/bad.omp" "$ROOT/docs/OMBN01_SPEC.md" 11500 0 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
 RC_OMP=$?
-# 5c. Duplicate replay submission -> rc=49 (wire 409)
-"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$OMP_YM" "$ROOT/docs/OMBN01_SPEC.md" 11500 1 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
+# 5d. Duplicate replay submission -> rc=49 (wire 409)
+"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$ROOT/src/bounty_market_ombn01.om" "$OMP_YM" "$ROOT/docs/OMBN01_SPEC.md" 11500 1 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
 RC_REP=$?
-# 5d. Suboptimal bound (score <= baseline=10000) -> rc=42
-"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$OMP_YM" "$ROOT/README.md" 10000 1 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
+# 5e. Full replay log (anti-truncation guard) -> rc=50
+dd if=/dev/zero bs=1 count=65530 2>/dev/null | tr '\0' 'x' > "$ROOT/out/full_replay.log"
+"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$ROOT/src/bounty_market_ombn01.om" "$OMP_YM" "$ROOT/README.md" 11500 1 "$ROOT/out/full_replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
+RC_FULL=$?
+# 5f. Suboptimal bound (score <= baseline=10000) -> rc=42
+"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$ROOT/src/bounty_market_ombn01.om" "$OMP_YM" "$ROOT/README.md" 10000 1 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
 RC_SUB=$?
-# 5e. Anti-epsilon farming (delta=1 < min_delta=500) -> rc=43
-"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$OMP_YM" "$ROOT/README.md" 10001 1 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
+# 5g. Anti-epsilon farming (delta=1 < min_delta=500) -> rc=43
+"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$ROOT/src/bounty_market_ombn01.om" "$OMP_YM" "$ROOT/README.md" 10001 1 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
 RC_EPS=$?
-# 5f. Exhausted max_settlements cap (settled=5 >= max=5) -> rc=44
-"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$OMP_YM" "$ROOT/README.md" 15000 5 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
+# 5h. Exhausted max_settlements cap (settled=5 >= max=5) -> rc=44
+"$HOST_BIN" settle "$ROOT/bounties/1001_ym_canyon.ombn" "$ROOT/src/bounty_market_ombn01.om" "$OMP_YM" "$ROOT/README.md" 15000 5 "$ROOT/out/replay.log" "$WRK_SEED" "$ROOT/out/neg_rcpt.log"
 RC_CAP=$?
 set -e
-rm -f "$ROOT/out/tamper.ombn" "$ROOT/out/bad.omp" "$ROOT/out/neg_rcpt.log"
+rm -f "$ROOT/out/tamper.ombn" "$ROOT/out/bad.omp" "$ROOT/out/full_replay.log" "$ROOT/out/neg_rcpt.log"
 
-echo "NEG_CONTROLS: tamper=$RC_TAMP bad_omp=$RC_OMP replay=$RC_REP suboptimal=$RC_SUB epsilon_farm=$RC_EPS max_cap=$RC_CAP"
-if [ "$RC_TAMP" -ne 61 ] || [ "$RC_OMP" -ne 15 ] || [ "$RC_REP" -ne 49 ] || [ "$RC_SUB" -ne 42 ] || [ "$RC_EPS" -ne 43 ] || [ "$RC_CAP" -ne 44 ]; then
-  echo "FAIL: negative controls expected 61/15/49/42/43/44"
+echo "NEG_CONTROLS: tamper=$RC_TAMP verifier_mismatch=$RC_VER bad_omp=$RC_OMP replay=$RC_REP replay_full=$RC_FULL suboptimal=$RC_SUB epsilon_farm=$RC_EPS max_cap=$RC_CAP"
+if [ "$RC_TAMP" -ne 61 ] || [ "$RC_VER" -ne 62 ] || [ "$RC_OMP" -ne 15 ] || [ "$RC_REP" -ne 49 ] || [ "$RC_FULL" -ne 50 ] || [ "$RC_SUB" -ne 42 ] || [ "$RC_EPS" -ne 43 ] || [ "$RC_CAP" -ne 44 ]; then
+  echo "FAIL: negative controls expected 61/62/15/49/50/42/43/44"
   exit 1
 fi
 
