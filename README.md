@@ -1,19 +1,24 @@
-# `omega-droid-net` — 29 KiB Sovereign Global Git Mirror & Encrypted Peer Mesh
+# `omega-droid-net` — Trustless Distributed Compute Mesh & Deterministic Verification Fabric
 
 ![Omega Droid Network — 5-Continent K6 Encrypted Mesh](docs/omega-droid-net-release.png)
 
 > **Zero-Ask Pledge:** Nothing for sale. No login, no email wall, no waitlist, no telemetry, no cookies, and zero trackers. Licensed under **Apache-2.0 WITH LLVM-exception**.
 
-## What Does This Actually Do for You Today?
+## Loop 2 — Trustless Distributed Compute via Deterministic Verification
 
-If GitHub, Cloudflare, or a commercial VPN provider locks you out or logs your traffic tomorrow, most self-hosted replacements still force you to run `2–4 GB` of Docker containers, Go runtimes, and databases just to idle.
+`omega-droid-net` is the distributed transport, ledger, and deterministic verification layer for an AlphaZero-style self-play habitat on bare silicon. Instead of waiting on institutional compute allocations, commercial clouds, or trusted SaaS coordinators, any external GPU, CPU, Raspberry Pi 5, or DGX Spark node can pull self-contained work units and return cryptographically verified compute—covering 4D $SU(3)$ Yang-Mills lattice runs, $L>12$ peeling, combinatorial colliders, and kernel schedule search—checked offline by `.omp` witnesses, SHA-256 chains, Lean 4 proofs, and an Ed25519 receipt ledger.
 
-`omega-droid-net` ships **4 tiny, standalone static Linux ELF binaries** compiled from **100% Pure Seeded Omega (OM-2)** (`zero C`, `zero libc`, `zero Go`, `zero Docker`, `zero Python`) that turn any spare **Raspberry Pi 5 (`aarch64`)** or **`$4` Linux VPS (`x86_64`)** into a cooperative edge node in **30 seconds**:
+Think of it like a **proof-checked clearinghouse for bare-metal compute**: untrusted remote nodes do the heavy math, and every returned result must clear deterministic hash, proof, and tamper gates before it is credited or merged. The entire node stack ships as **4 standalone static Linux ELF binaries** compiled from **100% Pure Seeded Omega (`OM-2`)** (`zero C`, `zero libc`, `zero Go`, `zero Docker`, `zero Python`) that turn any `aarch64` or `x86_64` host into a verified compute and mirror peer in **30 seconds**:
 
-1. **Global Read-Only Git & Strand Mirror (`omega-forge-mirror`, `29 KiB` ARM64 / `165 KiB` x86_64):** Serves plain `git clone` mirrors and `OLLMSP01` AI strand packs on `:8080` with zero nginx or Apache (`GET`/`HEAD` only, refuses `..` traversal with `403`, refuses `0.0.0.0` wildcard bind).
-2. **Zero-Account Encrypted Peer Mesh (`omega-droid-node`, `118 KiB` ARM64 / `731 KiB` x86_64):** Connects regional nodes into an authenticated `OMTN01` mesh (`:19431`, mutual RFC 8032 Ed25519 + ephemeral X25519 + `AEAD_CHACHA20_POLY1305` + `memfd` anti-replay ring) in `~636 KB` RAM — zero Tailscale, zero Headscale, zero third-party control planes.
-3. **Offline Ed25519 Uptime & Integrity Ledger (`omega-credit-ledger`, `45 KiB` ARM64 / `275 KiB` x86_64):** Independently probes sites and peers from multiple continents, emits Ed25519-signed `OMDN01` receipts, and verifies them offline fail-closed (1-bit tamper refused with `exit 1`).
+1. **Read-Only Git & Strand Mirror (`omega-forge-mirror`, `29 KiB` ARM64 / `165 KiB` x86_64):** Serves plain `git clone` mirrors, work-unit inputs, and `OLLMSP01` strand packs on `:8080` with zero nginx or Apache (`GET`/`HEAD` only, refuses `..` traversal with `403`, refuses `0.0.0.0` wildcard bind).
+2. **Zero-Account Encrypted Peer Mesh (`omega-droid-node`, `118 KiB` ARM64 / `731 KiB` x86_64):** Connects distributed compute nodes into an authenticated `OMTN01` mesh (`:19431`, mutual RFC 8032 Ed25519 + ephemeral X25519 + `AEAD_CHACHA20_POLY1305` + `memfd` anti-replay ring) in `~636 KB` RAM—zero third-party control planes.
+3. **Offline Ed25519 Compute & Integrity Ledger (`omega-credit-ledger`, `45 KiB` ARM64 / `275 KiB` x86_64):** Independently verifies peer probes and work-unit completions across continents, emits Ed25519-signed `OMDN01` receipts, and checks them offline fail-closed (1-bit tamper refused with `exit 1`).
 4. **Planetary Wormhole Executable-Gene Relay (`omega-wormhole-relay`, `24 KiB` ARM64 / `145 KiB` x86_64):** Runs as persistent `omega-wormhole.service` (`:19140`, `20–100 KiB` live RSS) validating `OMGW01` MTU-1500 executable-gene datagrams (`<= 1,440 B`), enforcing fail-closed HMAC (`401`), epoch basis (`426`), replay (`409`), forged-`3xx` stop demotion (`emitted_stops=0`), proof-carrying `OMBS01` epoch promotion (refusing `7/7` colluding-quorum bloat `occ=2` with `rc=74`), and Byzantine peer quarantine (`bad>=3`).
+
+### Non-Negotiable Epistemic Floor
+
+- **Fail-Closed Verification:** Every accepted work unit and receipt requires deterministic `.omp`/SHA-256 parity across ISAs, upstream formal proof gates (`0 sorry`, `0 native_decide`, `-DwarningAsError=true`, `axioms: [propext, Classical.choice, Quot.sound]`, and `broken-model negative controls refuted`), and executed load-bearing negative controls & mutation kills (1-bit signature/ciphertext/proof flips refused fail-closed).
+- **Honest Boundaries:** `omega-droid-net` itself is pure seeded `OM-2` transport, mirror, relay, and Ed25519 ledger code (formal proofs live in the upstream work-unit repositories); unbuilt automation and unexecuted hardware paths stay explicitly marked `OPEN`, `NOT_RUN`, or `NOT_QUALIFIED` below until an immutable receipt lands.
 
 ---
 
