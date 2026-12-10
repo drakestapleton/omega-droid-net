@@ -14,6 +14,7 @@
 | Check | Outcome | Evidence |
 | :--- | :--- | :--- |
 | 6 Live Public Bounties Issued (Queues A, B, C) | `PASS` | `1001`, `1002`, `2001`, `2002`, `3001`, `3002` (256 B dual-magic `OMBN01`/`10NBMO`, RFC 8032 Ed25519 signed) |
+| **LIVE Pi 5 & Spark `omega-forge-mirror` HTTP Pull + `403` Traversal + Cross-Host Settlement** | **`PASS`** | Live pure-OM-2 `omega-forge-mirror-a64linux` served `ombn01_index.tsv` (`7` lines) + `1001_ym_canyon.ombn` (`256 B`), refused `../etc/passwd` with `HTTP 403` on both Pi 5 (`hub`) & Spark; Pi 5 settled `score=11250 delta=1250` -> Spark `omega-credit-ledger` verified `CREDIT_OK pk=2c6a2895c4b3fce8 verified=1 rejected=0` |
 | 3-Node Cross-Platform Manifest Verify (`6/6`) | `PASS` | Bit-exact `OMBN01_VERIFY_OK` on MacBook ARM64, DGX Spark ARM64, and Raspberry Pi 5 `hub` |
 | End-to-End Settlement -> `omega-credit-ledger verify` | `PASS` | `bounty_id=1001`, `score=11000`, `delta=1000`, `minted_credits=10000` -> `CREDIT_OK verified=1 rejected=0` on Spark & Pi 5 |
 | Neg Ctrl 1: 1-Bit Manifest Tamper | `PASS` | `OMBN01_REJECT reason=tamper_or_bad_sig forged_credit=0` (`rc=61`) |
