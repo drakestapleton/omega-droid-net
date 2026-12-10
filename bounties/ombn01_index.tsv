@@ -1,0 +1,7 @@
+# bounty_id	domain	queue	baseline_q32	min_delta_q32	credit_reward	max_settlements	manifest_sha256	manifest_path
+1001	YANG_MILLS_SU3	A	10000	500	10000	5	13b5d2d467e91332e9ee066d0169bb63258a7c7db9b588cb2a24312c5fa54422	/bounties/1001_ym_canyon.ombn
+1002	YANG_MILLS_SU3	A	12000	500	10000	5	9d357c680f90f2b3faca197cba7496e3938ee848bfd8b942e841b78b798184c2	/bounties/1002_ym_L16_peeling.ombn
+2001	SCOREBOARD_COMB	B	53700	100	5000	10	dd7d4e74ad358cc5662d8c81f99dd65ba8b067f5196ff5d4eadfd84ca216a2ac	/bounties/2001_labs_gt537.ombn
+2002	SCOREBOARD_COMB	B	10000	100	5000	10	95de2f724f275ad5332806e89c1fb3b47fc3a352749add551e1c5e5ad6acf1e2	/bounties/2002_covering_arrays.ombn
+3001	SILICON_QUAL	C	0	1	8000	4	567dc7400bf514cab9362ebbdec3b9aa43146c50073481d15c8377ba25ba5f44	/bounties/3001_amd_cdna3_qual.ombn
+3002	SILICON_QUAL	C	0	1	8000	4	61a78948041b0b15d9e97c9fe4db0ad4c03e4ed49229c411eb1c361da3c41ae5	/bounties/3002_xe3_rv64_qual.ombn
