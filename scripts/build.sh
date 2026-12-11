@@ -57,7 +57,8 @@ fi
 if [ "$TARGET" = "all" ] || [ "$TARGET" = "omega-wormhole-relay" ]; then
   echo "Building omega-wormhole-relay (x86linux + a64linux)..."
   build_pair omega-wormhole-relay "$OMC_WORMHOLE" \
-    "$ROOT/src/crypto/sha256.om" "$ROOT/src/wormhole_gene_relay.om"
+    "$ROOT/src/crypto/sha256.om" "$ROOT/src/crypto/sha512.om" "$ROOT/src/crypto/ed25519.om" \
+    "$ROOT/src/omrc01_wx_gate.om" "$ROOT/src/wormhole_gene_relay.om"
 fi
 
 (
